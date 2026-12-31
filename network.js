@@ -223,7 +223,6 @@ const Network = {
       () => alert('Не удалось подключиться к серверу игры. Проверьте интернет.')
     );
   },
-
   sendToPlayer(peerId, payload) {
     if (!this.sock) return;
     const packet = Object.assign({}, payload);
@@ -232,6 +231,10 @@ const Network = {
       packet._seq = ++this.seqNum;
       const raw = JSON.stringify(packet);
       this.lastPackets[peerId] = raw;
+      if (this.lastBroadcastRaw) {
+        this.lastBroadcastRaw = null;
+        this.sock.pub(`ny27/${this.roomCode}/all`, '', true);
+      }
       this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, raw, false);
     } else {
       this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, JSON.stringify(packet), false);
@@ -270,6 +273,7 @@ const Network = {
       this.myId = 'u_' + Math.random().toString(36).substring(2, 9);
     }
     this.msgSeq = 0;
+    let maxSeq = 0;
     if (this.sock) this.sock.close();
     let firstJoin = true, everConnected = false;
     const rnd = Math.random().toString(16).slice(2, 5);
@@ -293,8 +297,14 @@ const Network = {
         }
       },
       (raw) => {
+        if (!raw) return;
         try {
           const data = JSON.parse(raw);
+          if (data.type === 'RESET_GAME') maxSeq = 0;
+          if (data._seq) {
+            if (data._seq <= maxSeq) return;
+            maxSeq = data._seq;
+          }
           if (onDataFromHost) onDataFromHost(data);
         } catch (e) {}
       },
